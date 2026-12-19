@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- up arrow (white); artwork scaled to 88% so arrow tips stay inside the adaptive-icon safe zone (centre 54,54 r=33) -->
+    <path android:fillColor="#FFFFFF" android:pathData="M39.92,25.84 L54.00,43.44 L46.96,43.44 L46.96,75.12 L32.88,75.12 L32.88,43.44 L25.84,43.44 Z"/>
+    <!-- down arrow (orange) -->
+    <path android:fillColor="#FFB300" android:pathData="M68.08,82.16 L54.00,64.56 L61.04,64.56 L61.04,32.88 L75.12,32.88 L75.12,64.56 L82.16,64.56 Z"/>
+</vector>

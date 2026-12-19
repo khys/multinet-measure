@@ -1,0 +1,9 @@
+*.apk
+*.aab
+*.idsig
+*.keystore
+*.jks
+build-manual/
+build-aab/
+binaries/
+app/src/main/jniLibs/

@@ -1,4 +1,4 @@
 plugins { id "com.android.application" }
 android { namespace "io.github.khys.multinetmeasure"; compileSdk 36
-  defaultConfig { applicationId "io.github.khys.multinetmeasure"; minSdk 24; targetSdk 36; versionCode 25; versionName "2.9" }
+  defaultConfig { applicationId "io.github.khys.multinetmeasure"; minSdk 24; targetSdk 36; versionCode 26; versionName "2.10" }
   packaging { jniLibs { useLegacyPackaging = true } } }

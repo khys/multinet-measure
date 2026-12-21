@@ -35,6 +35,7 @@ KEYSTORE=<keystore> KEYSTORE_PASSWORD_FILE=<password-file> bash build-aab.sh  # 
 
 ## 変更履歴
 
+- v2.10: Play 版で同梱 iperf3 が展開されず見つからない問題を修正（AAB の BundleConfig で native ライブラリの展開を有効化）。
 - v2.9: Play 内部テスト配布へ移行。パッケージ名を `io.github.khys.multinetmeasure` に変更（旧版とは別アプリ扱いで、設定は引き継がれません）、targetSdk 36、レポート送信を追加。
 - v2.8: UI 全体見直し。測定カードを「ボタン → 要約 → 設定」の順に統一し、説明文を圧縮。
 - v2.7: 画面を「測定／結果／設定」の3セクションに整理。グラフは結果セクションに配置。

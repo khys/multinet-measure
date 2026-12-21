@@ -2,7 +2,7 @@
 # Play Console 内部テスト用 AAB を手作業で作るスクリプト。
 # 先に build-manual.sh を実行して dex とコンパイル済みリソースを用意すること。
 # 生成物: MultiNetMeasure.aab（KEYSTORE 環境変数の鍵で署名。Play ではアップロード鍵）
-# バージョン: versionCode 25 / versionName 2.9 (build-manual.sh と合わせて変更)
+# バージョン: versionCode 26 / versionName 2.10 (build-manual.sh と合わせて変更)
 set -e
 cd "$(dirname "$0")"
 TC="${ANDROID_TOOLCHAIN:-$HOME/workspace/android-toolchain}"
@@ -33,7 +33,7 @@ echo "[1/4] aapt2 link (proto format)"
 aapt2 link --proto-format -o "$AAB_OUT/proto.apk" -I "$AJAR" \
   --manifest app/src/main/AndroidManifest.xml \
   --min-sdk-version 24 --target-sdk-version 36 \
-  --version-code 25 --version-name 2.9 --auto-add-overlay \
+  --version-code 26 --version-name 2.10 --auto-add-overlay \
   "$OUT/res.zip"
 
 echo "[2/4] assemble base module"
@@ -49,7 +49,10 @@ done
 (cd "$AAB_OUT/base" && zip -q -r ../base.zip .)
 
 echo "[3/4] bundletool build-bundle + validate"
+# BundleConfig.json: uncompressNativeLibraries を無効化し、同梱 iperf3 を
+# インストール時に nativeLibraryDir へ展開させる（実行に必要。既定では展開されず見つからない）
 java -jar "$BUNDLETOOL" build-bundle --modules="$AAB_OUT/base.zip" \
+  --config=BundleConfig.json \
   --output="$AAB_OUT/unsigned.aab" --overwrite
 java -jar "$BUNDLETOOL" validate --bundle="$AAB_OUT/unsigned.aab"
 

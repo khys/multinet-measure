@@ -31,7 +31,34 @@ bash build-manual.sh   # MultiNetMeasure.apk を生成
 KEYSTORE=<keystore> KEYSTORE_PASSWORD_FILE=<password-file> bash build-aab.sh  # Play 用 AAB を生成
 ```
 
-同梱 iperf3 のバイナリ（`libiperf3.so`、4 ABI 分）はリポジトリに含まれていません。ビルド前に `app/src/main/jniLibs/<abi>/libiperf3.so` へ配置してください（出典は iperf 公式ドキュメントからリンクされている davidBar-On/android-iperf3 の NDK ビルド）。`extractNativeLibs=true` のため、インストール時に nativeLibraryDir へ展開されて実行可能になります。
+### 同梱 iperf3 バイナリの入手と配置
+
+同梱 iperf3 のバイナリ（`libiperf3.so`、4 ABI 分）はリポジトリに含まれていません。clone しただけではビルドできないため、ビルド前に下記の固定バージョンを入手し、ハッシュを照合してから配置してください。`build-manual.sh` / `build-aab.sh` は4 ABI 分すべてを要求します。
+
+- バージョン: **iperf 3.22**（3.22.1 / 3.22.2 ではありません。バイナリ内の文字列 `iperf 3.22` で確認）
+- 出典: iperf 公式ドキュメントからリンクされている [davidBar-On/android-iperf3](https://github.com/davidBar-On/android-iperf3) の NDK ビルド（Android 9.0+ / API 28 向け、NDK r28c、clang 19.0.1）
+- 入手方法: 上記リポジトリの `gh-pages` ブランチにある `libs/<abi>/iperf3.22` を、ABI ごとに GitHub のダウンロード機能で取得します（上流 README は `wget` ではなく GitHub のダウンロード機能の使用を推奨しています）。
+- 配置場所: 取得したファイルを `libiperf3.so` にリネームし、`app/src/main/jniLibs/<abi>/libiperf3.so` へ配置します（例: `libs/arm64-v8a/iperf3.22` → `app/src/main/jniLibs/arm64-v8a/libiperf3.so`）。
+
+配置後、リポジトリルートで次のコマンドを実行し、4ファイルすべて `OK` になることを確認してください。ハッシュが一致しない場合は、別バージョンや上流で差し替えられたファイルの可能性があるため、そのままビルドせず原因を確認してください。
+
+```bash
+sha256sum -c <<'EOF'
+ee7e261bd267c9ac073f1762f10f7333873280cc0aa348776936f03a3da5e40b  app/src/main/jniLibs/arm64-v8a/libiperf3.so
+e8883ef890fc29a90976c97a195fb1d153f09328588fcc66e09743c70a490d48  app/src/main/jniLibs/armeabi-v7a/libiperf3.so
+7290adbb5b5c8fb3b65dfb3bb6aeaae9d5bb58c69dfd81bc590bcce98262c4b7  app/src/main/jniLibs/x86/libiperf3.so
+b9c24ecdcaea881f4a7d094667586fdc4ad8a56e8611317df59e21a5b82baa87  app/src/main/jniLibs/x86_64/libiperf3.so
+EOF
+```
+
+| ABI | サイズ (bytes) | SHA-256 |
+| --- | ---: | --- |
+| arm64-v8a | 134704 | `ee7e261bd267c9ac073f1762f10f7333873280cc0aa348776936f03a3da5e40b` |
+| armeabi-v7a | 100012 | `e8883ef890fc29a90976c97a195fb1d153f09328588fcc66e09743c70a490d48` |
+| x86 | 144812 | `7290adbb5b5c8fb3b65dfb3bb6aeaae9d5bb58c69dfd81bc590bcce98262c4b7` |
+| x86_64 | 140856 | `b9c24ecdcaea881f4a7d094667586fdc4ad8a56e8611317df59e21a5b82baa87` |
+
+`extractNativeLibs=true` のため、インストール時に nativeLibraryDir へ展開されて実行可能になります。
 
 ## 変更履歴
 

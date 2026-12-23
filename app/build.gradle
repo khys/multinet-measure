@@ -1,4 +1,41 @@
 plugins { id "com.android.application" }
-android { namespace "io.github.khys.multinetmeasure"; compileSdk 36
-  defaultConfig { applicationId "io.github.khys.multinetmeasure"; minSdk 24; targetSdk 36; versionCode 26; versionName "2.10" }
-  packaging { jniLibs { useLegacyPackaging = true } } }
+
+// Release signing is opt-in via environment variables so that local and
+// pull-request builds work without the key. CI sets all three variables
+// (and fails before Gradle if the secrets are missing); the key password
+// is the same as the store password for the unified key.
+def keystorePath = System.getenv("KEYSTORE_PATH")
+def keystorePassword = System.getenv("KEYSTORE_PASSWORD")
+def signingKeyAlias = System.getenv("KEY_ALIAS") ?: "muse"
+def hasReleaseKey = keystorePath && keystorePassword
+
+android {
+    namespace "io.github.khys.multinetmeasure"
+    compileSdk 36
+    defaultConfig {
+        applicationId "io.github.khys.multinetmeasure"
+        minSdk 24
+        targetSdk 36
+        versionCode 26
+        versionName "2.10"
+    }
+    signingConfigs {
+        release {
+            if (hasReleaseKey) {
+                storeFile file(keystorePath)
+                storePassword keystorePassword
+                keyAlias signingKeyAlias
+                keyPassword keystorePassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (hasReleaseKey) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+    // 同梱 iperf3 を nativeLibraryDir へ展開して実行可能にする
+    packaging { jniLibs { useLegacyPackaging = true } }
+}

@@ -1,0 +1,138 @@
+# push / pull request: JVMテストと署名なし（デバッグ鍵）APKビルド。
+# workflow_dispatch（release_aab=true、既定）か v* タグ push:
+#   上記に加えて統一鍵で署名した AAB（bundleRelease）を作り、
+#   署名検証のうえアーティファクトとして保存する。Playへの
+#   アップロードはしない。
+# 鍵はリポジトリの Actions Secrets にのみ置く（値はここに書かない）:
+#   MUSE_UNIFIED_KEYSTORE_B64       統一鍵 keystore の base64
+#   MUSE_UNIFIED_KEYSTORE_PASSWORD  そのパスワード
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_aab:
+        description: "統一鍵署名済みAABも作る"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      # 署名AABを作るのは手動実行（既定ON）と v* タグのときだけ。
+      # 通常の push / pull request では Secrets に触れない。
+      SIGN_AAB: ${{ (github.event_name == 'workflow_dispatch' && inputs.release_aab) || startsWith(github.ref, 'refs/tags/v') }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # tests/run-tests.sh は $ANDROID_TOOLCHAIN/sdk/platforms/android-36/android.jar
+      # を期待する。ランナー同梱SDKに android-36 を入れてレイアウトを合わせる。
+      - name: Prepare Android SDK layout for tests
+        run: |
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-36" "build-tools;35.0.0" >/dev/null
+          mkdir -p "$RUNNER_TEMP/toolchain"
+          ln -s "$ANDROID_SDK_ROOT" "$RUNNER_TEMP/toolchain/sdk"
+          ln -s "$JAVA_HOME" "$RUNNER_TEMP/toolchain/jdk"
+          echo "ANDROID_TOOLCHAIN=$RUNNER_TEMP/toolchain" >> "$GITHUB_ENV"
+
+      # JVMテストはリポジトリに無いため、テストステップは置かない。
+
+      # 同梱 iperf3 (4 ABI) はリポジトリに無い。README記載の出典
+      # (davidBar-On/android-iperf3 gh-pages, iperf 3.22) から取得し、
+      # SHA-256 を照合してから配置する。不一致なら止まる。
+      - name: Fetch bundled iperf3 binaries
+        run: |
+          base="https://raw.githubusercontent.com/davidBar-On/android-iperf3/gh-pages/libs"
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            mkdir -p "app/src/main/jniLibs/$abi"
+            curl -fsSL -o "app/src/main/jniLibs/$abi/libiperf3.so" "$base/$abi/iperf3.22"
+          done
+          sha256sum -c <<'EOF'
+          ee7e261bd267c9ac073f1762f10f7333873280cc0aa348776936f03a3da5e40b  app/src/main/jniLibs/arm64-v8a/libiperf3.so
+          e8883ef890fc29a90976c97a195fb1d153f09328588fcc66e09743c70a490d48  app/src/main/jniLibs/armeabi-v7a/libiperf3.so
+          7290adbb5b5c8fb3b65dfb3bb6aeaae9d5bb58c69dfd81bc590bcce98262c4b7  app/src/main/jniLibs/x86/libiperf3.so
+          b9c24ecdcaea881f4a7d094667586fdc4ad8a56e8611317df59e21a5b82baa87  app/src/main/jniLibs/x86_64/libiperf3.so
+          EOF
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          # compileSdk 36 には AGP 8.9.1 以上が必要で、その AGP は
+          # Gradle 8.11.1 以上を要求する（build.gradle の AGP 更新とセット）
+          gradle-version: '8.11.1'
+          cache-provider: basic
+
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: MultiNetMeasure-debug
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 30
+
+      # ここから署名AAB（SIGN_AAB のときだけ）。Secrets 未登録なら
+      # 署名なしAABを黙って作らず、明示エラーで止める。
+      - name: Restore signing key from secrets
+        if: env.SIGN_AAB == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.MUSE_UNIFIED_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.MUSE_UNIFIED_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "ERROR: MUSE_UNIFIED_KEYSTORE_B64 / MUSE_UNIFIED_KEYSTORE_PASSWORD secret is not registered" >&2
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/muse-unified.keystore"
+          chmod 600 "$RUNNER_TEMP/muse-unified.keystore"
+
+      - name: Build signed release AAB
+        if: env.SIGN_AAB == 'true'
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/muse-unified.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.MUSE_UNIFIED_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: muse
+        run: gradle :app:bundleRelease --stacktrace
+
+      - name: Verify AAB signature
+        if: env.SIGN_AAB == 'true'
+        env:
+          # 統一鍵の証明書フィンガープリント（公開側の識別子）
+          EXPECTED_SHA256: "85:A5:B4:D2:11:1E:6C:0C:04:E4:00:55:27:E6:04:B6:A2:BB:A4:2D:35:74:11:07:73:E5:BD:D5:58:DD:A0:16"
+        run: |
+          AAB="$(ls app/build/outputs/bundle/release/*.aab)"
+          jarsigner -verify "$AAB"
+          keytool -printcert -jarfile "$AAB" > "$RUNNER_TEMP/cert.txt"
+          grep -E "SHA256|Owner" "$RUNNER_TEMP/cert.txt" || true
+          grep -qi "$EXPECTED_SHA256" "$RUNNER_TEMP/cert.txt"
+          echo "AAB signature verified (unified key): $AAB"
+          sha256sum "$AAB"
+
+      - name: Upload signed release AAB
+        if: env.SIGN_AAB == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: MultiNetMeasure-release-aab
+          path: app/build/outputs/bundle/release/*.aab
+          retention-days: 30
+
+      - name: Remove restored signing key
+        if: always() && env.SIGN_AAB == 'true'
+        run: rm -f "$RUNNER_TEMP/muse-unified.keystore"

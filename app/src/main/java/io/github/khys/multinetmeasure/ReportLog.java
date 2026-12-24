@@ -102,7 +102,7 @@ public final class ReportLog {
 
     public static String buildReport(Context ctx, String stateText) {
         StringBuilder sb = new StringBuilder();
-        sb.append("マルチ回線測定 レポート\n");
+        sb.append(ctx.getString(R.string.report_subject)).append("\n");
         try {
             PackageInfo pi = ctx.getPackageManager()
                     .getPackageInfo(ctx.getPackageName(), 0);

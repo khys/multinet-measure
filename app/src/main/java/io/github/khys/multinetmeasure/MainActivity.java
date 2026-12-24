@@ -2,9 +2,11 @@ package io.github.khys.multinetmeasure;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -14,6 +16,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
+import android.os.LocaleList;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -84,7 +87,7 @@ public class MainActivity extends Activity {
     private static final int OK_GREEN = Color.rgb(46, 125, 50);
 
     // ---------- model ----------
-    static class IfaceInfo {
+    class IfaceInfo {
         String name;
         String ipv4 = "";
         String ipv6 = "";
@@ -92,16 +95,16 @@ public class MainActivity extends Activity {
         String displayIp() { return !ipv4.isEmpty() ? ipv4 : ipv6; }
         String label() {
             String ip = displayIp();
-            return ip.isEmpty() ? name + "  (IPなし)" : name + "  " + ip;
+            return ip.isEmpty() ? getString(R.string.iface_no_ip, name) : name + "  " + ip;
         }
     }
 
-    static class IfaceRow {
+    class IfaceRow {
         IfaceInfo info; // null = デフォルト経路
         CheckBox check;
         EditText hostInput, portInput;
         String key() { return info == null ? "__default__" : info.name; }
-        String displayName() { return info == null ? "デフォルト経路" : info.name; }
+        String displayName() { return info == null ? getString(R.string.default_route) : info.name; }
     }
 
     static class Runner {
@@ -200,7 +203,7 @@ public class MainActivity extends Activity {
                 for (float v : s.data) { if (v > maxV) maxV = v; if (v < minV) minV = v; }
             }
             if (!hasData) {
-                String msg = "測定するとここに表示されます";
+                String msg = getContext().getString(R.string.graph_placeholder);
                 float tw = tp.measureText(msg);
                 canvas.drawText(msg, (w - tw) / 2f, h / 2f + tp.getTextSize() / 3f, tp);
                 return;
@@ -238,8 +241,8 @@ public class MainActivity extends Activity {
                 canvas.drawPath(line, lp);
             }
             String lbl = zeroBase
-                ? String.format(Locale.US, "最大 %.1f %s", maxV, unit)
-                : String.format(Locale.US, "%.1f – %.1f %s", minV, maxV, unit);
+                ? getContext().getString(R.string.graph_max, maxV, unit)
+                : getContext().getString(R.string.graph_range, minV, maxV, unit);
             canvas.drawText(lbl, 6f, topPad - 3f, tp);
             // 凡例（右上、系列ごと）
             float lx = w - 6f;
@@ -278,6 +281,7 @@ public class MainActivity extends Activity {
     private Button cfDownBtn, cfUpBtn, cfStopBtn, cfLatencyBtn;
     private View cardIperf, cardCf, cardPing;
     private Button[] tabBtns;
+    private Button[] langBtns;
     private EditText cfSizeInput, cfStreamsInput, cfDurationInput, cfWarmupInput;
     private CheckBox cfTimeModeCheck;
     private Spinner cfIpSpinner;
@@ -288,6 +292,21 @@ public class MainActivity extends Activity {
     private LinearLayout resultsBox;
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
+
+    @Override protected void attachBaseContext(Context base) {
+        String lang = base.getSharedPreferences("multinet_measure", MODE_PRIVATE)
+                .getString("uiLanguage", "system");
+        if ("en".equals(lang) || "ja".equals(lang)) {
+            Locale locale = new Locale(lang);
+            Locale.setDefault(locale);
+            Configuration config = new Configuration(base.getResources().getConfiguration());
+            config.setLocale(locale);
+            config.setLocales(new LocaleList(locale));
+            super.attachBaseContext(base.createConfigurationContext(config));
+            return;
+        }
+        super.attachBaseContext(base);
+    }
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -452,9 +471,9 @@ public class MainActivity extends Activity {
                 int cellCount = 0;
                 for (IfaceInfo i : ifaces) if (i.name.startsWith("rmnet_data") || i.name.startsWith("ccmni")) cellCount++;
                 if (ifaces.isEmpty()) {
-                    sb.append("インタフェースが取得できませんでした。");
+                    sb.append(getString(R.string.iface_none));
                 } else if (cellCount == 0) {
-                    sb.append("モバイル回線系インタフェース（rmnet_data / ccmni）が見つかりません。モバイルデータ通信がオフ、または機内モードの可能性があります。");
+                    sb.append(getString(R.string.iface_no_cellular));
                 }
                 ifaceDetailView.setText(sb.toString());
                 ifaceDetailView.setVisibility(sb.length() == 0 ? View.GONE : View.VISIBLE);
@@ -488,8 +507,8 @@ public class MainActivity extends Activity {
             box.setLayoutParams(blp);
 
             row.check = new CheckBox(this);
-            if (info == null) row.check.setText("指定なし（デフォルト経路）");
-            else row.check.setText(info.label() + (isCellular(info.name) ? "  [モバイル回線]" : ""));
+            if (info == null) row.check.setText(getString(R.string.iface_default_row));
+            else row.check.setText(info.label() + (isCellular(info.name) ? getString(R.string.iface_cellular_suffix) : ""));
             row.check.setTextSize(14);
             box.addView(row.check);
 
@@ -498,18 +517,18 @@ public class MainActivity extends Activity {
             // 左列: 宛先ホスト (iperf / ping 共通)
             LinearLayout colH = new LinearLayout(this);
             colH.setOrientation(LinearLayout.VERTICAL);
-            TextView lh = new TextView(this); lh.setText("宛先ホスト（共通）"); lh.setTextSize(11); lh.setTextColor(TEXT_MUTED);
+            TextView lh = new TextView(this); lh.setText(getString(R.string.iface_host_common)); lh.setTextSize(11); lh.setTextColor(TEXT_MUTED);
             colH.addView(lh);
-            row.hostInput = input("宛先IP/ホスト", android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+            row.hostInput = input(getString(R.string.iface_host_hint), android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
             row.hostInput.setTextSize(14);
             colH.addView(row.hostInput, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             hp.addView(colH, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             // 右列: ポート (iperf3 のみ使用)
             LinearLayout colP = new LinearLayout(this);
             colP.setOrientation(LinearLayout.VERTICAL);
-            TextView lp2 = new TextView(this); lp2.setText("ポート（iperf3のみ）"); lp2.setTextSize(11); lp2.setTextColor(TEXT_MUTED);
+            TextView lp2 = new TextView(this); lp2.setText(getString(R.string.iface_port_iperf)); lp2.setTextSize(11); lp2.setTextColor(TEXT_MUTED);
             colP.addView(lp2);
-            row.portInput = input("ポート", android.text.InputType.TYPE_CLASS_NUMBER);
+            row.portInput = input(getString(R.string.iface_port_hint), android.text.InputType.TYPE_CLASS_NUMBER);
             row.portInput.setTextSize(14);
             colP.addView(row.portInput, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             LinearLayout.LayoutParams plp2 = new LinearLayout.LayoutParams(dp(110), ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -548,7 +567,7 @@ public class MainActivity extends Activity {
     }
 
     private void checkIperf() {
-        iperfStatusView.setText("iperf3 を探しています…");
+        iperfStatusView.setText(getString(R.string.iperf_searching));
         new Thread(() -> {
             String custom = binaryPathInput.getText().toString().trim();
             ArrayList<String> candidates = new ArrayList<>();
@@ -579,10 +598,10 @@ public class MainActivity extends Activity {
                 if (iperfPath != null) {
                     String bundledNow = bundledIperfPath();
                     boolean isBundled = bundledNow != null && bundledNow.equals(iperfPath);
-                    iperfStatusView.setText("✓ iperf3 利用可能" + (isBundled ? "（同梱版・root不要）" : "") + ": " + iperfPath + "\n" + iperfVersion);
+                    iperfStatusView.setText(getString(isBundled ? R.string.iperf_available_bundled : R.string.iperf_available, iperfPath, iperfVersion));
                     iperfStatusView.setTextColor(OK_GREEN);
                 } else {
-                    iperfStatusView.setText("✗ iperf3 が見つかりませんでした。\n同梱版が展開できていないか、端末にビルトインされていません。カスタムパス欄に実行可能な iperf3 のパスを入力してください。");
+                    iperfStatusView.setText(getString(R.string.iperf_not_found));
                     iperfStatusView.setTextColor(DANGER);
                 }
             });
@@ -610,10 +629,10 @@ public class MainActivity extends Activity {
             handler.post(() -> {
                 if (pingStatusView == null) return;
                 if (pingPath != null) {
-                    pingStatusView.setText("✓ ping 利用可能: " + pingPath + "（127.0.0.1 への疎通で確認済み）");
+                    pingStatusView.setText(getString(R.string.ping_available, pingPath));
                     pingStatusView.setTextColor(OK_GREEN);
                 } else {
-                    pingStatusView.setText("✗ ping がアプリから実行できませんでした（この端末では /system/bin/ping がアプリに許可されていない可能性があります）。");
+                    pingStatusView.setText(getString(R.string.ping_unavailable));
                     pingStatusView.setTextColor(DANGER);
                 }
             });
@@ -633,29 +652,29 @@ public class MainActivity extends Activity {
     private void startPing() {
         if (!runners.isEmpty()) {
             for (Runner r : runners) if (!r.finished) {
-                Toast.makeText(this, "実行中です。先に停止してください", Toast.LENGTH_SHORT).show(); return;
+                Toast.makeText(this, getString(R.string.toast_running), Toast.LENGTH_SHORT).show(); return;
             }
         }
-        if (pingPath == null) { Toast.makeText(this, "ping が利用できません", Toast.LENGTH_LONG).show(); return; }
+        if (pingPath == null) { Toast.makeText(this, getString(R.string.toast_ping_unavailable), Toast.LENGTH_LONG).show(); return; }
         String globalHost = hostInput.getText().toString().trim();
         ArrayList<IfaceRow> targets = new ArrayList<>();
         for (IfaceRow row : ifaceRows) if (row.check.isChecked()) targets.add(row);
         if (targets.isEmpty()) {
-            Toast.makeText(this, "ping するインタフェースを1つ以上チェックしてください", Toast.LENGTH_LONG).show(); return;
+            Toast.makeText(this, getString(R.string.toast_ping_select), Toast.LENGTH_LONG).show(); return;
         }
         int count = Math.max(1, parseInt(pingCountInput, 10));
         savePrefs();
         runners.clear();
         resultsBox.removeAllViews();
         clearGraphs();
-        pingSummaryView.setText("ping 実行中…  " + targets.size() + "インタフェース並列 × " + count + "回");
+        pingSummaryView.setText(getString(R.string.ping_running_summary, targets.size(), count));
         setRunningUi(true);
         acquireWake();
         int i = 0;
         for (IfaceRow row : targets) {
             String host = row.hostInput.getText().toString().trim();
             if (host.isEmpty()) host = globalHost;
-            if (host.isEmpty()) { Toast.makeText(this, row.displayName() + " の宛先が未入力です", Toast.LENGTH_SHORT).show(); continue; }
+            if (host.isEmpty()) { Toast.makeText(this, getString(R.string.toast_dest_empty, row.displayName()), Toast.LENGTH_SHORT).show(); continue; }
             Runner r = new Runner();
             r.index = i++; r.reverse = false; r.isPing = true;
             attachGraph(r, true, row.displayName());
@@ -764,7 +783,7 @@ public class MainActivity extends Activity {
     private CfBind resolveCfBind(Runner r, IfaceRow row, int ipMode) throws Exception {
         CfBind b = new CfBind();
         ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-        b.desc = "デフォルト経路（バインドなし）";
+        b.desc = getString(R.string.cf_bind_default);
         if (row.info != null && cm != null) {
             Network matched = findNetworkForIface(row.info.name);
             if (matched != null) {
@@ -772,10 +791,10 @@ public class MainActivity extends Activity {
                 try {
                     matched.bindSocket(probe);
                     b.net = matched;
-                    b.desc = "Networkバインド（" + row.info.name + "）";
+                    b.desc = getString(R.string.cf_bind_network, row.info.name);
                 } catch (Exception bindErr) {
                     final String be = bindErr.getMessage();
-                    handler.post(() -> { r.logBuf.append("bindSocket 失敗: ").append(be).append(" → requestNetwork で再試行\n"); r.logView.setText(r.logBuf.toString()); });
+                    handler.post(() -> { r.logBuf.append(getString(R.string.cf_bind_socket_failed, be)); r.logView.setText(r.logBuf.toString()); });
                 } finally {
                     try { probe.close(); } catch (Exception ignored) {}
                 }
@@ -792,7 +811,7 @@ public class MainActivity extends Activity {
                 }
                 if (transport < 0) transport = guessTransportByName(row.info.name);
                 if (transport >= 0) {
-                    handler.post(() -> r.statusView.setText("回線を取得中…（最大25秒）"));
+                    handler.post(() -> r.statusView.setText(getString(R.string.cf_acquiring)));
                     Network reqNet = requestNetworkSync(cm, transport, r);
                     synchronized (r.cfDiag) {
                         for (String d : r.cfDiag) {
@@ -809,24 +828,24 @@ public class MainActivity extends Activity {
                             LinkProperties lp = cm.getLinkProperties(reqNet);
                             if (lp != null) {
                                 if (lp.getInterfaceName() != null) ifName = lp.getInterfaceName();
-                                linkInfo = " アドレス=" + lp.getLinkAddresses() + " DNS=" + lp.getDnsServers();
+                                linkInfo = getString(R.string.cf_link_info, String.valueOf(lp.getLinkAddresses()), String.valueOf(lp.getDnsServers()));
                             }
                         } catch (Exception ignored) {}
-                        b.desc = "Networkバインド（requestNetwork経由・実インタフェース " + ifName + "）";
-                        final String li = "取得した回線:" + linkInfo;
+                        b.desc = getString(R.string.cf_bind_request, ifName);
+                        final String li = getString(R.string.cf_acquired, linkInfo);
                         handler.post(() -> { r.logBuf.append(li).append("\n"); r.logView.setText(r.logBuf.toString()); });
                     } else {
-                        handler.post(() -> { r.logBuf.append("requestNetwork で回線を取得できず、送信元IPバインドにフォールバックします\n"); r.logView.setText(r.logBuf.toString()); });
+                        handler.post(() -> { r.logBuf.append(getString(R.string.cf_request_fallback)); r.logView.setText(r.logBuf.toString()); });
                     }
                 }
             }
             if (b.net == null && !row.info.displayIp().isEmpty()) {
-                b.desc = "送信元IPバインド（" + row.info.displayIp() + "）";
+                b.desc = getString(R.string.cf_bind_source_ip, row.info.displayIp());
                 b.ipBind = true;
             }
         }
         final String bd = b.desc;
-        handler.post(() -> { r.logBuf.append("バインド方法: ").append(bd).append("\n"); r.logView.setText(r.logBuf.toString()); });
+        handler.post(() -> { r.logBuf.append(getString(R.string.cf_bind_method, bd)); r.logView.setText(r.logBuf.toString()); });
         InetAddress[] all = b.net != null
             ? b.net.getAllByName("speed.cloudflare.com")
             : InetAddress.getAllByName("speed.cloudflare.com");
@@ -837,13 +856,13 @@ public class MainActivity extends Activity {
             list.add(a);
         }
         if (list.isEmpty()) {
-            throw new Exception(ipMode == 3 ? "IPv6 アドレスが解決できませんでした" : ipMode == 2 ? "IPv4 アドレスが解決できませんでした" : "アドレスが解決できませんでした");
+            throw new Exception(getString(ipMode == 3 ? R.string.cf_resolve_ipv6_fail : ipMode == 2 ? R.string.cf_resolve_ipv4_fail : R.string.cf_resolve_fail));
         }
         boolean preferV6 = ipMode == 1 || (ipMode == 0 && row.info != null
             && guessTransportByName(row.info.name) == NetworkCapabilities.TRANSPORT_CELLULAR);
         if (preferV6) list.sort((x, y) -> Boolean.compare(y instanceof Inet6Address, x instanceof Inet6Address));
         b.addrs = list.toArray(new InetAddress[0]);
-        StringBuilder sb = new StringBuilder("解決したアドレス " + b.addrs.length + "件:");
+        StringBuilder sb = new StringBuilder(getString(R.string.cf_resolved, b.addrs.length));
         for (InetAddress a : b.addrs) sb.append(" ").append(a.getHostAddress());
         final String dl = sb.toString();
         handler.post(() -> { r.logBuf.append(dl).append("\n"); r.logView.setText(r.logBuf.toString()); });
@@ -877,7 +896,7 @@ public class MainActivity extends Activity {
                 if (r.stopped) break;
             }
         }
-        throw last != null ? last : new Exception("接続できませんでした");
+        throw last != null ? last : new Exception(getString(R.string.cf_connect_failed));
     }
 
 
@@ -885,11 +904,11 @@ public class MainActivity extends Activity {
         ArrayList<IfaceRow> targets = new ArrayList<>();
         for (IfaceRow row : ifaceRows) if (row.check.isChecked()) targets.add(row);
         if (targets.isEmpty()) {
-            Toast.makeText(this, "測定するインタフェースを1つ以上チェックしてください", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, getString(R.string.toast_select_iface), Toast.LENGTH_LONG).show();
             return null;
         }
         for (Runner r : runners) if (!r.finished) {
-            Toast.makeText(this, "実行中です。先に停止してください", Toast.LENGTH_SHORT).show(); return null;
+            Toast.makeText(this, getString(R.string.toast_running), Toast.LENGTH_SHORT).show(); return null;
         }
         return targets;
     }
@@ -908,8 +927,9 @@ public class MainActivity extends Activity {
         runners.clear();
         resultsBox.removeAllViews();
         clearGraphs();
-        cfSummaryView.setText("Cloudflare " + (download ? "ダウンロード" : "アップロード") + " 測定中…  " + targets.size() + "インタフェース並列 × "
-            + (timeMode ? durationSec + "秒" : sizeMb + "MB") + " × " + streams + "ストリーム");
+        cfSummaryView.setText(getString(R.string.cf_summary_running,
+            getString(download ? R.string.download : R.string.upload), targets.size(),
+            timeMode ? getString(R.string.cf_seconds, durationSec) : getString(R.string.cf_mb, sizeMb), streams));
         setRunningUi(true);
         acquireWake();
         int i = 0;
@@ -933,7 +953,7 @@ public class MainActivity extends Activity {
         runners.clear();
         resultsBox.removeAllViews();
         clearGraphs();
-        cfSummaryView.setText("Cloudflare レイテンシ測定中…  " + targets.size() + "インタフェース並列 × 10回");
+        cfSummaryView.setText(getString(R.string.cf_latency_summary_running, targets.size()));
         setRunningUi(true);
         acquireWake();
         int i = 0;
@@ -950,8 +970,8 @@ public class MainActivity extends Activity {
     }
 
     private void runCfLatency(Runner r, IfaceRow row, int ipMode) {
-        r.statusView.setText("接続中…");
-        r.logBuf.append("Cloudflare レイテンシ測定（同一接続で10回）\n");
+        r.statusView.setText(getString(R.string.status_connecting));
+        r.logBuf.append(getString(R.string.cf_latency_log));
         r.logView.setText(r.logBuf.toString());
         r.thread = new Thread(() -> {
             try {
@@ -966,16 +986,16 @@ public class MainActivity extends Activity {
                     out.write("GET /__down?bytes=0 HTTP/1.1\r\nHost: speed.cloudflare.com\r\nUser-Agent: MultiNetMeasure\r\n\r\n".getBytes("UTF-8"));
                     out.flush();
                     HttpResp resp = readHttpResponseHead(in);
-                    if (!resp.status.contains("200")) throw new Exception("応答: " + resp.status);
+                    if (!resp.status.contains("200")) throw new Exception(getString(R.string.cf_response, resp.status));
                     readHttpBody(in, resp, buf);
                     double ms = (System.nanoTime() - t0) / 1e6;
                     samples.add(ms);
                     final String sl = String.format(Locale.US, "  #%d %.1f ms", i + 1, ms);
                     final float msF = (float) ms;
-                    handler.post(() -> { r.logBuf.append(sl).append("\n"); r.logView.setText(r.logBuf.toString()); r.statusView.setText("測定中… " + samples.size() + "/10回"); addGraphSample(r, msF); });
+                    handler.post(() -> { r.logBuf.append(sl).append("\n"); r.logView.setText(r.logBuf.toString()); r.statusView.setText(getString(R.string.cf_latency_progress, samples.size())); addGraphSample(r, msF); });
                 }
                 try { tls.close(); } catch (Exception ignored) {}
-                if (samples.size() < 3) throw new Exception("サンプル不足（" + samples.size() + "回）");
+                if (samples.size() < 3) throw new Exception(getString(R.string.cf_samples_insufficient, samples.size()));
                 double sum = 0, mn = Double.MAX_VALUE, mx = 0;
                 for (double v : samples) { sum += v; mn = Math.min(mn, v); mx = Math.max(mx, v); }
                 r.avgMs = sum / samples.size();
@@ -985,7 +1005,7 @@ public class MainActivity extends Activity {
                     for (int i = 1; i < samples.size(); i++) d += Math.abs(samples.get(i) - samples.get(i - 1));
                     r.cfJitterMs = d / (samples.size() - 1);
                 }
-                final String done = String.format(Locale.US, "平均 %.1f ms / 最小 %.1f / 最大 %.1f / ジッター %.1f ms（%d回）\n",
+                final String done = getString(R.string.cf_latency_result,
                     r.avgMs, r.cfMinMs, r.cfMaxMs, r.cfJitterMs, r.cfSamples);
                 handler.post(() -> { r.logBuf.append(done); r.logView.setText(r.logBuf.toString()); });
                 finishCf(r, null);
@@ -999,12 +1019,10 @@ public class MainActivity extends Activity {
 
     private void startCfRunner(Runner r, IfaceRow row, boolean download, int streams, long bytes,
                                  boolean timeMode, int durationSec, int warmupSec, int ipMode) {
-        r.statusView.setText("接続中…");
-        r.logBuf.append(download ? "Cloudflare ダウンロード測定" : "Cloudflare アップロード測定")
-            .append("（").append(streams).append("ストリーム")
-            .append(timeMode ? "・時間指定 " + durationSec + "秒" : "・サイズ指定")
-            .append(warmupSec > 0 ? "・ウォームアップ除外 " + warmupSec + "秒" : "")
-            .append("）\n");
+        r.statusView.setText(getString(R.string.status_connecting));
+        r.logBuf.append(getString(download ? R.string.cf_download_log : R.string.cf_upload_log, streams,
+            timeMode ? getString(R.string.cf_time_mode_part, durationSec) : getString(R.string.cf_size_mode_part),
+            warmupSec > 0 ? getString(R.string.cf_warmup_part, warmupSec) : ""));
         r.logView.setText(r.logBuf.toString());
         r.thread = new Thread(() -> {
             try {
@@ -1033,7 +1051,7 @@ public class MainActivity extends Activity {
                     final int dc = doneCount.get();
                     handler.post(() -> {
                         if (mbps > 0) { r.lastMbps = mbps; addGraphSample(r, (float) mbps); }
-                        r.statusView.setText(String.format(Locale.US, "実行中… %.1f MB / 約 %.2f Mbps（%d/%d本完了）", tt / 1e6, mbps, dc, streams));
+                        r.statusView.setText(getString(R.string.cf_progress, tt / 1e6, mbps, dc, streams));
                     });
                 };
 
@@ -1053,7 +1071,7 @@ public class MainActivity extends Activity {
                                 out.write(req.getBytes("UTF-8"));
                                 out.flush();
                                 String status = readHttpLine(in);
-                                if (!status.contains("200")) throw new Exception("応答: " + status);
+                                if (!status.contains("200")) throw new Exception(getString(R.string.cf_response, status));
                                 String line;
                                 while (!(line = readHttpLine(in)).isEmpty()) { /* skip headers */ }
                                 startNano.compareAndSet(0, System.nanoTime());
@@ -1090,7 +1108,7 @@ public class MainActivity extends Activity {
                                 }
                                 out.flush();
                                 String status = readHttpLine(in);
-                                if (!status.contains("200")) throw new Exception("応答: " + status);
+                                if (!status.contains("200")) throw new Exception(getString(R.string.cf_response, status));
                                 while (!readHttpLine(in).isEmpty()) { /* skip headers */ }
                                 byte[] drain = new byte[8192];
                                 while (in.read(drain) != -1) { /* drain body */ }
@@ -1100,7 +1118,7 @@ public class MainActivity extends Activity {
                         } catch (Exception e) {
                             if (!r.stopped) {
                                 firstErr.compareAndSet(null, e.getMessage() != null ? e.getMessage() : e.toString());
-                                final String fe = "ストリーム" + (streamIdx + 1) + " 失敗: " + e.getMessage();
+                                final String fe = getString(R.string.cf_stream_failed, streamIdx + 1, String.valueOf(e.getMessage()));
                                 handler.post(() -> { r.logBuf.append(fe).append("\n"); r.logView.setText(r.logBuf.toString()); });
                             }
                         } finally {
@@ -1123,13 +1141,13 @@ public class MainActivity extends Activity {
                     if (usedWarmup) { sec = (endNano - (s0 + warmupNs)) / 1e9; useBytes = counted; }
                     else { sec = (endNano - s0) / 1e9; useBytes = all; }
                     r.finalMbps = sec > 0 ? useBytes * 8.0 / sec / 1e6 : 0;
-                    final String done = String.format(Locale.US, "転送 %.2f MB / %.2f 秒 = %.2f Mbps（ストリーム %d/%d 成功%s）\n",
+                    final String done = getString(R.string.cf_transfer_result,
                         useBytes / 1e6, sec, r.finalMbps, okCount.get(), streams,
-                        (okCount.get() == 0 ? "・全ストリーム途中終了のため転送済み分で算出" : "") + (usedWarmup ? "・ウォームアップ " + warmupSec + "秒除外" : (warmupNs > 0 ? "・除外区間内に完了したため全区間で算出" : "")));
+                        (okCount.get() == 0 ? getString(R.string.cf_all_partial) : "") + (usedWarmup ? getString(R.string.cf_warmup_excluded, warmupSec) : (warmupNs > 0 ? getString(R.string.cf_warmup_full) : "")));
                     handler.post(() -> { r.logBuf.append(done); r.logView.setText(r.logBuf.toString()); });
                     finishCf(r, null);
                 } else {
-                    finishCf(r, r.stopped ? null : (firstErr.get() != null ? firstErr.get() : "全ストリーム失敗"));
+                    finishCf(r, r.stopped ? null : (firstErr.get() != null ? firstErr.get() : getString(R.string.cf_all_failed)));
                 }
             } catch (Exception e) {
                 finishCf(r, r.stopped ? null : (e.getMessage() != null ? e.getMessage() : e.toString()));
@@ -1163,7 +1181,7 @@ public class MainActivity extends Activity {
                         out.write(req.getBytes("UTF-8"));
                         out.flush();
                         String status = readHttpLine(in);
-                        if (!status.contains("200")) throw new Exception("応答: " + status);
+                        if (!status.contains("200")) throw new Exception(getString(R.string.cf_response, status));
                         String line;
                         while (!(line = readHttpLine(in)).isEmpty()) { /* skip headers */ }
                         startNano.compareAndSet(0, System.nanoTime());
@@ -1190,7 +1208,7 @@ public class MainActivity extends Activity {
                         }
                         out.flush();
                         String status = readHttpLine(in);
-                        if (!status.contains("200")) throw new Exception("応答: " + status);
+                        if (!status.contains("200")) throw new Exception(getString(R.string.cf_response, status));
                         while (!readHttpLine(in).isEmpty()) { /* skip headers */ }
                         byte[] drain = new byte[8192];
                         while (in.read(drain) != -1) { /* drain body */ }
@@ -1202,13 +1220,13 @@ public class MainActivity extends Activity {
                 String emsg = e.getMessage() != null ? e.getMessage() : e.toString();
                 if (!retried429 && emsg.contains("429") && !r.stopped) {
                     retried429 = true;
-                    final String note429 = "ストリーム" + (streamIdx + 1) + ": 429 のため2秒待って再試行します\n";
+                    final String note429 = getString(R.string.cf_429_retry, streamIdx + 1);
                     handler.post(() -> { r.logBuf.append(note429); r.logView.setText(r.logBuf.toString()); });
                     try { Thread.sleep(2000); } catch (InterruptedException ie) { break; }
                     continue;
                 }
                 if (chunksDone > 0 && !r.stopped) {
-                    final String noteEnd = "ストリーム" + (streamIdx + 1) + ": " + emsg + " のため早期終了（転送済みデータで集計します）\n";
+                    final String noteEnd = getString(R.string.cf_early_end, streamIdx + 1, emsg);
                     handler.post(() -> { r.logBuf.append(noteEnd); r.logView.setText(r.logBuf.toString()); });
                     break;
                 }
@@ -1233,14 +1251,14 @@ public class MainActivity extends Activity {
         r.finished = true;
         handler.post(() -> {
             if (errorMsg != null && !r.stopped) {
-                r.logBuf.append("エラー: ").append(errorMsg).append("\n");
+                r.logBuf.append(getString(R.string.error_prefix, errorMsg));
                 r.logView.setText(r.logBuf.toString());
             }
-            if (r.stopped) r.statusView.setText("停止しました");
-            else if (errorMsg != null) { r.statusView.setText("失敗: " + errorMsg); r.statusView.setTextColor(DANGER); }
-            else if (r.isCfLatency && r.avgMs >= 0) r.statusView.setText(String.format(Locale.US, "完了  平均 %.1f ms / 最小 %.1f / 最大 %.1f（%d回）", r.avgMs, r.cfMinMs, r.cfMaxMs, r.cfSamples));
-            else if (r.finalMbps >= 0) r.statusView.setText(String.format(Locale.US, "完了  結果 %.2f Mbps", r.finalMbps));
-            else r.statusView.setText("完了  結果を解析できませんでした");
+            if (r.stopped) r.statusView.setText(getString(R.string.status_stopped));
+            else if (errorMsg != null) { r.statusView.setText(getString(R.string.status_failed, errorMsg)); r.statusView.setTextColor(DANGER); }
+            else if (r.isCfLatency && r.avgMs >= 0) r.statusView.setText(getString(R.string.cf_latency_done_status, r.avgMs, r.cfMinMs, r.cfMaxMs, r.cfSamples));
+            else if (r.finalMbps >= 0) r.statusView.setText(getString(R.string.status_done_result, r.finalMbps));
+            else r.statusView.setText(getString(R.string.status_done_unparsed));
             if (!r.stopped && errorMsg == null) r.statusView.setTextColor(TEXT_DARK);
             updateSummary();
             checkAllFinished();
@@ -1269,7 +1287,7 @@ public class MainActivity extends Activity {
                 latch.countDown();
             }
             @Override public void onUnavailable() {
-                synchronized (r.cfDiag) { r.cfDiag.add("requestNetwork: onUnavailable（その回線種別を取得できなかった）"); }
+                synchronized (r.cfDiag) { r.cfDiag.add(getString(R.string.diag_unavailable)); }
                 latch.countDown();
             }
             @Override public void onLost(Network n) {
@@ -1279,12 +1297,12 @@ public class MainActivity extends Activity {
         r.cfCallback = cb;
         try { cm.requestNetwork(req, cb); }
         catch (Exception e) {
-            synchronized (r.cfDiag) { r.cfDiag.add("requestNetwork 呼び出し例外: " + e.getMessage()); }
+            synchronized (r.cfDiag) { r.cfDiag.add(getString(R.string.diag_exception, String.valueOf(e.getMessage()))); }
             return null;
         }
         boolean inTime = false;
         try { inTime = latch.await(25, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
-        if (!inTime) synchronized (r.cfDiag) { r.cfDiag.add("requestNetwork: 25秒タイムアウト"); }
+        if (!inTime) synchronized (r.cfDiag) { r.cfDiag.add(getString(R.string.diag_timeout)); }
         Network net = holder[0];
         if (net != null) {
             // 検証済み (VALIDATED) になるまで最大10秒待つ。未検証の回線は通信が通らないことがある。
@@ -1295,7 +1313,7 @@ public class MainActivity extends Activity {
                 if (nc != null && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) { validated = true; break; }
                 try { Thread.sleep(500); } catch (InterruptedException ignored) { break; }
             }
-            synchronized (r.cfDiag) { r.cfDiag.add("検証済み(VALIDATED): " + (validated ? "はい" : "いいえ（10秒待っても未検証）")); }
+            synchronized (r.cfDiag) { r.cfDiag.add(getString(R.string.diag_validated, getString(validated ? R.string.diag_yes : R.string.diag_no))); }
         }
         return net;
     }
@@ -1346,20 +1364,20 @@ public class MainActivity extends Activity {
     private void startTest(boolean reverse) {
         if (!runners.isEmpty()) {
             for (Runner r : runners) if (!r.finished) {
-                Toast.makeText(this, "実行中です。先に停止してください", Toast.LENGTH_SHORT).show(); return;
+                Toast.makeText(this, getString(R.string.toast_running), Toast.LENGTH_SHORT).show(); return;
             }
         }
         String globalHost = hostInput.getText().toString().trim();
         String binary = binaryPathInput.getText().toString().trim();
         if (binary.isEmpty()) binary = iperfPath;
         if (binary == null || binary.isEmpty()) {
-            Toast.makeText(this, "iperf3 が見つかっていません。「iperf3を確認」を押すかパスを入力してください", Toast.LENGTH_LONG).show(); return;
+            Toast.makeText(this, getString(R.string.toast_iperf_missing), Toast.LENGTH_LONG).show(); return;
         }
         // 並列実行の単位はインタフェース: チェックした行を集める
         ArrayList<IfaceRow> targets = new ArrayList<>();
         for (IfaceRow row : ifaceRows) if (row.check.isChecked()) targets.add(row);
         if (targets.isEmpty()) {
-            Toast.makeText(this, "並列実行するインタフェースを1つ以上チェックしてください", Toast.LENGTH_LONG).show(); return;
+            Toast.makeText(this, getString(R.string.toast_select_parallel), Toast.LENGTH_LONG).show(); return;
         }
         int duration = Math.max(1, parseInt(durationInput, 10));
         int interval = Math.max(1, parseInt(intervalInput, 1));
@@ -1372,7 +1390,7 @@ public class MainActivity extends Activity {
         runners.clear();
         resultsBox.removeAllViews();
         clearGraphs();
-        summaryView.setText((reverse ? "下り" : "上り") + " 測定中…  " + targets.size() + "インタフェース並列");
+        summaryView.setText(getString(R.string.iperf_summary_running, getString(reverse ? R.string.direction_down : R.string.direction_up), targets.size()));
 
         setRunningUi(true);
         acquireWake();
@@ -1381,7 +1399,7 @@ public class MainActivity extends Activity {
             String host = row.hostInput.getText().toString().trim();
             if (host.isEmpty()) host = globalHost;
             if (host.isEmpty()) {
-                Toast.makeText(this, row.displayName() + " の宛先が未入力です", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, getString(R.string.toast_dest_empty, row.displayName()), Toast.LENGTH_SHORT).show();
                 continue;
             }
             int port = parseInt(row.portInput, 5201);
@@ -1401,7 +1419,7 @@ public class MainActivity extends Activity {
         String cmdText = "$ " + String.join(" ", cmd) + "\n";
         r.logBuf.append(cmdText);
         r.logView.setText(cmdText);
-        r.statusView.setText("実行中…");
+        r.statusView.setText(getString(R.string.status_running));
         r.thread = new Thread(() -> {
             try {
                 ProcessBuilder pb = new ProcessBuilder(cmd);
@@ -1439,8 +1457,8 @@ public class MainActivity extends Activity {
                         // ログが長くなりすぎないよう末尾 12000 文字だけ保持
                         if (r.logBuf.length() > 12000) r.logBuf.delete(0, r.logBuf.length() - 12000);
                         r.logView.setText(r.logBuf.toString());
-                        if (r.isPing) { if (r.lastMs >= 0) r.statusView.setText(String.format(Locale.US, "実行中…  直近 %.1f ms", r.lastMs)); }
-                        else if (r.lastMbps >= 0) r.statusView.setText(String.format(Locale.US, "実行中…  直近 %.2f Mbps", r.lastMbps));
+                        if (r.isPing) { if (r.lastMs >= 0) r.statusView.setText(getString(R.string.status_running_ping, r.lastMs)); }
+                        else if (r.lastMbps >= 0) r.statusView.setText(getString(R.string.status_running_mbps, r.lastMbps));
                         if (gs != null) addGraphSample(r, gs);
                         updateSummary();
                     });
@@ -1451,7 +1469,7 @@ public class MainActivity extends Activity {
                 // 明示的に拾えなかった場合は直近値を最終値にする。
                 if (r.finalMbps < 0) r.finalMbps = r.lastMbps;
                 handler.post(() -> {
-                    if (r.stopped) r.statusView.setText("停止しました");
+                    if (r.stopped) r.statusView.setText(getString(R.string.status_stopped));
                     else if (r.isPing) {
                         if (r.avgMs < 0 && !r.pingTimes.isEmpty()) {
                             double sum = 0; for (double v : r.pingTimes) sum += v;
@@ -1459,11 +1477,11 @@ public class MainActivity extends Activity {
                         }
                         if (r.lossPct < 0) r.lossPct = r.pingTimes.isEmpty() ? 100 : 0;
                         r.statusView.setText(r.avgMs >= 0
-                            ? String.format(Locale.US, "完了 (exit %d)  平均 %.1f ms / ロス %.0f%%（%d回応答）", code, r.avgMs, r.lossPct, r.pingTimes.size())
-                            : "完了 (exit " + code + ")  応答なし");
+                            ? getString(R.string.ping_done, code, r.avgMs, r.lossPct, r.pingTimes.size())
+                            : getString(R.string.ping_done_no_reply, code));
                     }
-                    else if (r.finalMbps >= 0) r.statusView.setText(String.format(Locale.US, "完了 (exit %d)  結果 %.2f Mbps", code, r.finalMbps));
-                    else r.statusView.setText("完了 (exit " + code + ")  結果を解析できませんでした");
+                    else if (r.finalMbps >= 0) r.statusView.setText(getString(R.string.status_done_exit_result, code, r.finalMbps));
+                    else r.statusView.setText(getString(R.string.status_done_exit_unparsed, code));
                     r.statusView.setTextColor(r.stopped ? TEXT_MUTED : TEXT_DARK);
                     updateSummary();
                     checkAllFinished();
@@ -1471,9 +1489,9 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 r.finished = true;
                 handler.post(() -> {
-                    r.logBuf.append("エラー: ").append(e.getMessage()).append("\n");
+                    r.logBuf.append(getString(R.string.error_prefix, String.valueOf(e.getMessage())));
                     r.logView.setText(r.logBuf.toString());
-                    r.statusView.setText("起動失敗: " + e.getMessage());
+                    r.statusView.setText(getString(R.string.status_start_failed, String.valueOf(e.getMessage())));
                     r.statusView.setTextColor(DANGER);
                     updateSummary();
                     checkAllFinished();
@@ -1490,8 +1508,8 @@ public class MainActivity extends Activity {
                 int done = 0;
                 for (Runner r : runners) if (r.finished) done++;
                 if (cfSummaryView != null) cfSummaryView.setText(done == runners.size()
-                    ? "Cloudflare レイテンシ完了（" + runners.size() + "インタフェース）: 各結果は下のカードを見てください"
-                    : "Cloudflare レイテンシ測定中… 完了 " + done + "/" + runners.size());
+                    ? getString(R.string.cf_latency_summary_done, runners.size())
+                    : getString(R.string.cf_latency_summary_progress, done, runners.size()));
                 return;
             }
             double liveSum = 0, finalSum = 0;
@@ -1500,14 +1518,14 @@ public class MainActivity extends Activity {
                 if (r.finished) { done++; if (r.finalMbps >= 0) finalSum += r.finalMbps; }
                 else if (r.lastMbps >= 0) { liveSum += r.lastMbps; anyLive = true; }
             }
-            String dir = runners.get(0).reverse ? "ダウンロード" : "アップロード";
+            String dir = getString(runners.get(0).reverse ? R.string.download : R.string.upload);
             if (cfSummaryView != null) {
                 if (done == runners.size()) {
-                    cfSummaryView.setText(String.format(Locale.US, "Cloudflare %s 完了: 合計 %.2f Mbps（%d本）  平均 %.2f Mbps",
+                    cfSummaryView.setText(getString(R.string.summary_cf_done,
                         dir, finalSum, runners.size(), runners.size() == 0 ? 0 : finalSum / runners.size()));
                 } else {
-                    cfSummaryView.setText(String.format(Locale.US, "Cloudflare %s 測定中… 完了 %d/%d本%s",
-                        dir, done, runners.size(), anyLive ? String.format(Locale.US, " / 実行中の合計 約 %.2f Mbps", liveSum) : ""));
+                    cfSummaryView.setText(getString(R.string.summary_cf_running,
+                        dir, done, runners.size(), anyLive ? getString(R.string.summary_live_part, liveSum) : ""));
                 }
             }
             return;
@@ -1516,8 +1534,8 @@ public class MainActivity extends Activity {
             int done = 0;
             for (Runner r : runners) if (r.finished) done++;
             if (pingSummaryView != null) pingSummaryView.setText(done == runners.size()
-                ? "ping 完了（" + runners.size() + "インタフェース）: 各結果は下のカードを見てください"
-                : "ping 実行中… 完了 " + done + "/" + runners.size());
+                ? getString(R.string.ping_summary_done, runners.size())
+                : getString(R.string.ping_summary_progress, done, runners.size()));
             return;
         }
         double liveSum = 0, finalSum = 0;
@@ -1526,14 +1544,14 @@ public class MainActivity extends Activity {
             if (r.finished) { done++; if (r.finalMbps >= 0) finalSum += r.finalMbps; }
             else if (r.lastMbps >= 0) { liveSum += r.lastMbps; anyLive = true; }
         }
-        String dir = runners.get(0).reverse ? "下り" : "上り";
+        String dir = getString(runners.get(0).reverse ? R.string.direction_down : R.string.direction_up);
         if (done == runners.size()) {
-            summaryView.setText(String.format(Locale.US, "%s 完了: 合計 %.2f Mbps（%d本）  平均 %.2f Mbps",
+            summaryView.setText(getString(R.string.summary_done,
                 dir, finalSum, runners.size(), runners.size() == 0 ? 0 : finalSum / runners.size()));
         } else {
-            summaryView.setText(String.format(Locale.US, "%s 測定中… 完了 %d/%d本%s",
+            summaryView.setText(getString(R.string.summary_running,
                 dir, done, runners.size(),
-                anyLive ? String.format(Locale.US, " / 実行中の合計 約 %.2f Mbps", liveSum) : ""));
+                anyLive ? getString(R.string.summary_live_part, liveSum) : ""));
         }
     }
 
@@ -1557,9 +1575,9 @@ public class MainActivity extends Activity {
     private void sendReport() {
         Intent i = new Intent(Intent.ACTION_SEND);
         i.setType("text/plain");
-        i.putExtra(Intent.EXTRA_SUBJECT, "マルチ回線測定 レポート");
+        i.putExtra(Intent.EXTRA_SUBJECT, getString(R.string.report_subject));
         i.putExtra(Intent.EXTRA_TEXT, ReportLog.buildReport(this, buildReportState()));
-        startActivity(Intent.createChooser(i, "レポートを送信"));
+        startActivity(Intent.createChooser(i, getString(R.string.send_report)));
     }
 
     private String buildReportState() {
@@ -1637,7 +1655,7 @@ public class MainActivity extends Activity {
     private void stopTest() {
         stopAllProcesses();
         releaseWake();
-        Toast.makeText(this, "停止しました", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, getString(R.string.status_stopped), Toast.LENGTH_SHORT).show();
         // プロセス終了で finished になり UI は戻るが、念のため少し後に確認
         handler.postDelayed(this::checkAllFinished, 800);
     }
@@ -1838,7 +1856,7 @@ public class MainActivity extends Activity {
         accent.setBackground(roundRect(PRIMARY, 3));
         header.addView(accent, new LinearLayout.LayoutParams(dp(5), dp(30)));
         TextView title = new TextView(this);
-        title.setText("マルチ回線測定");
+        title.setText(getString(R.string.app_name));
         title.setTextSize(21); title.setTypeface(Typeface.DEFAULT_BOLD); title.setTextColor(TEXT_DARK);
         title.setPadding(dp(12), 0, 0, 0);
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1863,7 +1881,7 @@ public class MainActivity extends Activity {
         final int TYPE_URI = android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI;
 
         // ============ 測定セクション（起動直後に測定ボタンへ届くよう最上部） ============
-        contentBox.addView(sectionHeading("測定", 10));
+        contentBox.addView(sectionHeading(getString(R.string.section_measure), 10));
 
         // タブ（セグメント風）
         LinearLayout tabBar = new LinearLayout(this);
@@ -1894,10 +1912,10 @@ public class MainActivity extends Activity {
 
         // ---- iperf3 カード: ボタン → 要約 → 設定 ----
         LinearLayout cB = card();
-        cB.addView(note("自前 iperf3 サーバー向け。設定は iperf3 のみに適用されます。"));
-        upBtn = btn("▲ 上り", PRIMARY, true);
-        downBtn = btn("▼ 下り（-R）", DOWN_COLOR, true);
-        stopBtn = btn("停止", Color.WHITE, false);
+        cB.addView(note(getString(R.string.iperf_note)));
+        upBtn = btn(getString(R.string.btn_up), PRIMARY, true);
+        downBtn = btn(getString(R.string.btn_down), DOWN_COLOR, true);
+        stopBtn = btn(getString(R.string.btn_stop), Color.WHITE, false);
         stopBtn.setTextColor(DANGER); stopBtn.setEnabled(false);
         upBtn.setOnClickListener(v -> startTest(false));
         downBtn.setOnClickListener(v -> startTest(true));
@@ -1906,9 +1924,9 @@ public class MainActivity extends Activity {
         summaryView = new TextView(this);
         summaryView.setTextSize(16); summaryView.setTypeface(Typeface.DEFAULT_BOLD); summaryView.setTextColor(TEXT_DARK);
         summaryView.setPadding(0, dp(12), 0, 0);
-        summaryView.setText("まだ測定していません");
+        summaryView.setText(getString(R.string.not_measured_yet));
         cB.addView(summaryView);
-        cB.addView(note("合計は各インタフェースの最終結果（receiver 優先）の合算です。"));
+        cB.addView(note(getString(R.string.iperf_total_note)));
         cB.addView(divider());
         iperfStatusView = new TextView(this);
         iperfStatusView.setTextSize(13); iperfStatusView.setTextColor(TEXT_DARK);
@@ -1916,22 +1934,22 @@ public class MainActivity extends Activity {
         cB.addView(iperfStatusView);
         durationInput = input("10", TYPE_NUM);
         intervalInput = input("1", TYPE_NUM);
-        cB.addView(labeledRow("測定時間（秒） -t", durationInput, "表示間隔（秒） -i", intervalInput));
+        cB.addView(labeledRow(getString(R.string.label_duration_t), durationInput, getString(R.string.label_interval_i), intervalInput));
         udpCheck = new CheckBox(this);
-        udpCheck.setText("UDP で測定する（-u）");
+        udpCheck.setText(getString(R.string.udp_check));
         udpCheck.setTextSize(14);
         cB.addView(udpCheck);
-        udpRateInput = input("例: 100M（空欄なら既定）", TYPE_TEXT);
-        addField(cB, "UDP 帯域（-b、UDP時のみ）", udpRateInput);
+        udpRateInput = input(getString(R.string.udp_rate_hint), TYPE_TEXT);
+        addField(cB, getString(R.string.udp_rate_label), udpRateInput);
         bindDevCheck = new CheckBox(this);
-        bindDevCheck.setText("--bind-dev でデバイス名バインド（既定は -B でIPバインド）");
+        bindDevCheck.setText(getString(R.string.bind_dev_check));
         bindDevCheck.setTextSize(13);
         cB.addView(bindDevCheck);
-        extraInput = input("例: -P 4 --get-server-output", TYPE_TEXT);
-        addField(cB, "追加引数（任意）", extraInput);
-        binaryPathInput = input("カスタムパス（任意）例: /data/local/tmp/iperf3", TYPE_TEXT);
-        addField(cB, "iperf3 バイナリのパス（空欄なら自動検出）", binaryPathInput);
-        Button checkBtn = btn("iperf3 を確認", Color.WHITE, false);
+        extraInput = input(getString(R.string.extra_hint), TYPE_TEXT);
+        addField(cB, getString(R.string.extra_label), extraInput);
+        binaryPathInput = input(getString(R.string.binary_hint), TYPE_TEXT);
+        addField(cB, getString(R.string.binary_label), binaryPathInput);
+        Button checkBtn = btn(getString(R.string.btn_check_iperf), Color.WHITE, false);
         LinearLayout.LayoutParams cbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cbLp.setMargins(0, dp(10), 0, 0);
         checkBtn.setLayoutParams(cbLp);
@@ -1942,16 +1960,16 @@ public class MainActivity extends Activity {
 
         // ---- Cloudflare カード: ボタン → 要約 → 設定 ----
         LinearLayout cCf = card();
-        cCf.addView(note("speed.cloudflare.com へ、チェックした回線ごとに並列測定（サーバー不要）。"));
-        cfDownBtn = btn("▼ ダウンロード", DOWN_COLOR, true);
-        cfUpBtn = btn("▲ アップロード", PRIMARY, true);
-        cfStopBtn = btn("停止", Color.WHITE, false);
+        cCf.addView(note(getString(R.string.cf_note)));
+        cfDownBtn = btn(getString(R.string.btn_cf_download), DOWN_COLOR, true);
+        cfUpBtn = btn(getString(R.string.btn_cf_upload), PRIMARY, true);
+        cfStopBtn = btn(getString(R.string.btn_stop), Color.WHITE, false);
         cfStopBtn.setTextColor(DANGER); cfStopBtn.setEnabled(false);
         cfDownBtn.setOnClickListener(v -> startCf(true));
         cfUpBtn.setOnClickListener(v -> startCf(false));
         cfStopBtn.setOnClickListener(v -> stopTest());
         cCf.addView(weightedRow(10, new Button[]{cfDownBtn, cfUpBtn, cfStopBtn}, new float[]{1f, 1f, 0.55f}));
-        cfLatencyBtn = btn("レイテンシ測定（チェックしたインタフェース）", Color.WHITE, false);
+        cfLatencyBtn = btn(getString(R.string.btn_cf_latency), Color.WHITE, false);
         LinearLayout.LayoutParams cfLLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cfLLp.setMargins(0, dp(10), 0, 0);
         cfLatencyBtn.setLayoutParams(cfLLp);
@@ -1960,25 +1978,25 @@ public class MainActivity extends Activity {
         cfSummaryView = new TextView(this);
         cfSummaryView.setTextSize(15); cfSummaryView.setTypeface(Typeface.DEFAULT_BOLD); cfSummaryView.setTextColor(TEXT_DARK);
         cfSummaryView.setPadding(0, dp(12), 0, 0);
-        cfSummaryView.setText("まだ測定していません");
+        cfSummaryView.setText(getString(R.string.not_measured_yet));
         cCf.addView(cfSummaryView);
-        cCf.addView(note("時間指定モードは速い回線ほどデータ量が増えます。バインド方法は結果ログに残ります。"));
+        cCf.addView(note(getString(R.string.cf_time_note)));
         cCf.addView(divider());
         cfSizeInput = input("25", TYPE_NUM);
         cfStreamsInput = input("4", TYPE_NUM);
-        cCf.addView(labeledRow("測定サイズ（MB）", cfSizeInput, "ストリーム数（1〜8）", cfStreamsInput));
+        cCf.addView(labeledRow(getString(R.string.cf_size_label), cfSizeInput, getString(R.string.cf_streams_label), cfStreamsInput));
         cfTimeModeCheck = new CheckBox(this);
-        cfTimeModeCheck.setText("時間指定モード（サイズではなく時間で測る）");
+        cfTimeModeCheck.setText(getString(R.string.cf_time_mode_check));
         cfTimeModeCheck.setTextSize(13);
         cfTimeModeCheck.setOnCheckedChangeListener((v, checked) -> updateCfModeUi());
         cCf.addView(cfTimeModeCheck);
         cfDurationInput = input("10", TYPE_NUM);
         cfWarmupInput = input("1", TYPE_NUM);
-        cCf.addView(labeledRow("測定時間（秒）", cfDurationInput, "ウォームアップ除外（秒）", cfWarmupInput));
-        cCf.addView(label("IPバージョン"));
+        cCf.addView(labeledRow(getString(R.string.cf_duration_label), cfDurationInput, getString(R.string.cf_warmup_label), cfWarmupInput));
+        cCf.addView(label(getString(R.string.ip_version_label)));
         cfIpSpinner = new Spinner(this);
         ArrayAdapter<String> ipAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-            new String[]{"自動", "IPv6優先", "IPv4のみ", "IPv6のみ"});
+            new String[]{getString(R.string.ip_auto), getString(R.string.ip_v6_prefer), getString(R.string.ip_v4_only), getString(R.string.ip_v6_only)});
         cfIpSpinner.setAdapter(ipAdapter);
         GradientDrawable spinBg = roundRect(Color.WHITE, 12); spinBg.setStroke(dp(1), BORDER);
         cfIpSpinner.setBackground(spinBg);
@@ -1989,9 +2007,9 @@ public class MainActivity extends Activity {
 
         // ---- ping カード: ボタン → 要約 → 設定 ----
         LinearLayout cC = card();
-        cC.addView(note("宛先は設定の各行の宛先ホスト（ポート不使用）。-I でインタフェースを指定します。"));
-        pingBtn = btn("ping を実行", PRIMARY, true);
-        pingStopBtn = btn("停止", Color.WHITE, false);
+        cC.addView(note(getString(R.string.ping_note)));
+        pingBtn = btn(getString(R.string.btn_ping_run), PRIMARY, true);
+        pingStopBtn = btn(getString(R.string.btn_stop), Color.WHITE, false);
         pingStopBtn.setTextColor(DANGER); pingStopBtn.setEnabled(false);
         pingBtn.setOnClickListener(v -> startPing());
         pingStopBtn.setOnClickListener(v -> stopTest());
@@ -1999,23 +2017,23 @@ public class MainActivity extends Activity {
         pingSummaryView = new TextView(this);
         pingSummaryView.setTextSize(15); pingSummaryView.setTypeface(Typeface.DEFAULT_BOLD); pingSummaryView.setTextColor(TEXT_DARK);
         pingSummaryView.setPadding(0, dp(12), 0, 0);
-        pingSummaryView.setText("まだ ping していません");
+        pingSummaryView.setText(getString(R.string.ping_not_yet));
         cC.addView(pingSummaryView);
         cC.addView(divider());
         pingStatusView = new TextView(this);
         pingStatusView.setTextSize(13); pingStatusView.setTextColor(TEXT_DARK);
         pingStatusView.setPadding(0, dp(6), 0, 0);
-        pingStatusView.setText("ping を確認しています…");
+        pingStatusView.setText(getString(R.string.ping_checking));
         cC.addView(pingStatusView);
         pingCountInput = input("10", TYPE_NUM);
-        addField(cC, "回数（-c）", pingCountInput);
+        addField(cC, getString(R.string.ping_count_label), pingCountInput);
         cardPing = cC;
         contentBox.addView(cC);
 
         // ============ 結果セクション（グラフも結果の一部） ============
-        contentBox.addView(sectionHeading("結果", 28));
+        contentBox.addView(sectionHeading(getString(R.string.section_results), 28));
         LinearLayout cG = card();
-        TextView tgLabel = label("スループット（Mbps）");
+        TextView tgLabel = label(getString(R.string.throughput_label));
         tgLabel.setPadding(0, 0, 0, dp(4));
         cG.addView(tgLabel);
         throughputGraph = new GraphView(this);
@@ -2024,7 +2042,7 @@ public class MainActivity extends Activity {
         tgLp.setMargins(0, dp(4), 0, 0);
         throughputGraph.setLayoutParams(tgLp);
         cG.addView(throughputGraph);
-        cG.addView(label("レイテンシ（ms）"));
+        cG.addView(label(getString(R.string.latency_label)));
         latencyGraph = new GraphView(this);
         latencyGraph.setup("ms", false);
         LinearLayout.LayoutParams lgLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(72));
@@ -2037,50 +2055,95 @@ public class MainActivity extends Activity {
         contentBox.addView(resultsBox);
 
         // ============ 設定セクション（インタフェース共通） ============
-        contentBox.addView(sectionHeading("設定", 28));
+        contentBox.addView(sectionHeading(getString(R.string.section_settings), 28));
         LinearLayout cA = card();
         // 設定カードは結果カード（白）と見分けがつくよう薄く色付けする
         GradientDrawable cABg = roundRect(CHIP_BG, 20);
         cABg.setStroke(dp(1), BORDER);
         cA.setBackground(cABg);
-        cA.addView(sectionTitle("インタフェース（共通）"));
-        cA.addView(note(BuildVariant.CLOUDFLARE_ENABLED
-            ? "チェックした行が並列実行の単位。宛先ホストは共通、ポートは iperf3 のみ（Cloudflare は固定）。"
-            : "チェックした行が並列実行の単位。宛先ホストは共通、ポートは iperf3 のみが使います。"));
-        hostInput = input("例: 192.168.1.10 / iperf.example.com", TYPE_URI);
+        cA.addView(sectionTitle(getString(R.string.iface_common_title)));
+        cA.addView(note(getString(BuildVariant.CLOUDFLARE_ENABLED
+            ? R.string.iface_note_cf : R.string.iface_note_no_cf)));
+        hostInput = input(getString(R.string.host_hint), TYPE_URI);
         portInput = input("5201", TYPE_NUM);
-        cA.addView(labeledRow("宛先ホストの初期値", hostInput, "既定ポート（iperf3）", portInput));
+        cA.addView(labeledRow(getString(R.string.default_host_label), hostInput, getString(R.string.default_port_label), portInput));
         ifaceDetailView = new TextView(this);
         ifaceDetailView.setTextSize(12); ifaceDetailView.setTextColor(DANGER);
         ifaceDetailView.setPadding(0, dp(8), 0, 0);
         ifaceDetailView.setVisibility(View.GONE);
         cA.addView(ifaceDetailView);
-        cA.addView(label("インタフェースと宛先"));
+        cA.addView(label(getString(R.string.iface_and_dest_label)));
         ifaceRowsBox = new LinearLayout(this);
         ifaceRowsBox.setOrientation(LinearLayout.VERTICAL);
         cA.addView(ifaceRowsBox);
         keepAwakeCheck = new CheckBox(this);
-        keepAwakeCheck.setText("測定中はスリープさせない（画面オン維持＋WakeLock）");
+        keepAwakeCheck.setText(getString(R.string.keep_awake_check));
         keepAwakeCheck.setTextSize(13);
         keepAwakeCheck.setChecked(true);
         LinearLayout.LayoutParams kaLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         kaLp.setMargins(0, dp(8), 0, 0);
         keepAwakeCheck.setLayoutParams(kaLp);
         cA.addView(keepAwakeCheck);
-        Button refBtn = btn("インタフェースを再取得", Color.WHITE, false);
+        Button refBtn = btn(getString(R.string.btn_refresh_ifaces), Color.WHITE, false);
         LinearLayout.LayoutParams rbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rbLp.setMargins(0, dp(10), 0, 0);
         refBtn.setLayoutParams(rbLp);
         refBtn.setOnClickListener(v -> refreshInterfaces());
         cA.addView(refBtn);
-        Button reportBtn = btn("レポートを送信", Color.WHITE, false);
+        contentBox.addView(cA);
+
+        // ---- 言語カード ----
+        LinearLayout cLang = card();
+        cLang.addView(sectionTitle(getString(R.string.language_title)));
+        LinearLayout langBar = new LinearLayout(this);
+        langBar.setOrientation(LinearLayout.HORIZONTAL);
+        GradientDrawable langBg = roundRect(CHIP_BG, 25); langBg.setStroke(dp(1), BORDER);
+        langBar.setBackground(langBg);
+        langBar.setPadding(dp(4), dp(4), dp(4), dp(4));
+        LinearLayout.LayoutParams lbLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lbLp.setMargins(0, dp(8), 0, 0);
+        langBar.setLayoutParams(lbLp);
+        String[] langValues = {"system", "en", "ja"};
+        String[] langNames = {getString(R.string.lang_system), getString(R.string.lang_english), getString(R.string.lang_japanese)};
+        String currentLang = prefs().getString("uiLanguage", "system");
+        langBtns = new Button[3];
+        for (int li = 0; li < 3; li++) {
+            final String value = langValues[li];
+            Button lb = btn(langNames[li], Color.TRANSPARENT, false);
+            lb.setTextSize(14);
+            lb.setMinHeight(dp(42));
+            lb.setPadding(dp(8), dp(8), dp(8), dp(8));
+            LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (li > 0) lLp.setMargins(dp(4), 0, 0, 0);
+            lb.setLayoutParams(lLp);
+            boolean sel = value.equals(currentLang);
+            lb.setBackground(rippleBg(sel ? PRIMARY : Color.TRANSPARENT, 21, 0));
+            lb.setTextColor(sel ? Color.WHITE : TEXT_DARK);
+            lb.setTypeface(sel ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+            lb.setOnClickListener(v -> {
+                if (!value.equals(prefs().getString("uiLanguage", "system"))) {
+                    savePrefs();
+                    prefs().edit().putString("uiLanguage", value).apply();
+                    recreate();
+                }
+            });
+            langBtns[li] = lb;
+            langBar.addView(lb);
+        }
+        cLang.addView(langBar);
+        contentBox.addView(cLang);
+
+        // ---- 診断カード（インタフェース設定とは分ける） ----
+        LinearLayout cDiag = card();
+        cDiag.addView(sectionTitle(getString(R.string.diagnostics_title)));
+        Button reportBtn = btn(getString(R.string.send_report), Color.WHITE, false);
         LinearLayout.LayoutParams repLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         repLp.setMargins(0, dp(10), 0, 0);
         reportBtn.setLayoutParams(repLp);
         reportBtn.setOnClickListener(v -> sendReport());
-        cA.addView(reportBtn);
-        cA.addView(note("レポートには測定ログ（宛先・アドレス・インタフェースIP含む）と設定・クラッシュ記録が入ります。送信先は共有シートで選びます。"));
-        contentBox.addView(cA);
+        cDiag.addView(reportBtn);
+        cDiag.addView(note(getString(R.string.report_note)));
+        contentBox.addView(cDiag);
 
         selectTab(prefs().getInt("uiTab", 0), false);
     }
@@ -2089,15 +2152,15 @@ public class MainActivity extends Activity {
         LinearLayout c = card();
         r.titleView = new TextView(this);
         r.titleView.setTextSize(15); r.titleView.setTypeface(Typeface.DEFAULT_BOLD); r.titleView.setTextColor(TEXT_DARK);
-        String suffix = r.isCfLatency ? "  レイテンシ"
-            : r.isCf ? (r.reverse ? "  ダウンロード" : "  アップロード")
-            : r.isPing ? "" : (r.reverse ? "  下り（-R）" : "  上り");
-        r.titleView.setText("#" + (r.index + 1) + "  " + (r.label == null || r.label.isEmpty() ? "ポート " + r.port : r.label) + suffix);
+        String suffix = r.isCfLatency ? getString(R.string.suffix_latency)
+            : r.isCf ? getString(r.reverse ? R.string.suffix_download : R.string.suffix_upload)
+            : r.isPing ? "" : getString(r.reverse ? R.string.suffix_down : R.string.suffix_up);
+        r.titleView.setText("#" + (r.index + 1) + "  " + (r.label == null || r.label.isEmpty() ? getString(R.string.runner_port_label, r.port) : r.label) + suffix);
         c.addView(r.titleView);
         r.statusView = new TextView(this);
         r.statusView.setTextSize(14); r.statusView.setTextColor(TEXT_DARK);
         r.statusView.setPadding(0, dp(4), 0, 0);
-        r.statusView.setText("起動中…");
+        r.statusView.setText(getString(R.string.status_starting));
         c.addView(r.statusView);
         r.logView = new TextView(this);
         r.logView.setTextSize(11); r.logView.setTextColor(Color.rgb(55, 71, 79));
@@ -2111,7 +2174,7 @@ public class MainActivity extends Activity {
             new AlertDialog.Builder(this)
                 .setTitle(r.titleView.getText())
                 .setMessage(r.logBuf.toString())
-                .setPositiveButton("閉じる", null)
+                .setPositiveButton(getString(R.string.dialog_close), null)
                 .show();
         });
         resultsBox.addView(c);

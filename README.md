@@ -1,4 +1,4 @@
-# MultiNetMeasure （マルチ回線測定）
+# MultiNetMeasure
 
 English | [日本語](README.ja.md)
 
@@ -15,11 +15,8 @@ Package: `io.github.khys.multinetmeasure` / minSdk 24 / targetSdk 36
 
 Download `MultiNetMeasure-public.apk` from [Releases](../../releases) and
 install it (Android 9 or later, no root required). Since the APK is
-distributed outside the Play Store, you may need to allow installation
+installed directly, you may need to allow installation
 from your browser or file manager in the system settings.
-
-In the public APK, the Cloudflare measurement described below is disabled
-(iperf3 and ping only).
 
 ## Measurement methods
 
@@ -32,13 +29,6 @@ Tabs in the Measure section switch between methods.
   UDP (-u/-b), --bind-dev, and extra arguments. An iperf3 server accepts
   only one test per port at a time, so shift the port per row for parallel
   measurements.
-- **Cloudflare**: Measures download/upload against speed.cloudflare.com in
-  parallel over each checked interface. No server of your own is needed.
-  Supports size-based / time-based modes, stream count (1-8), warm-up
-  exclusion, IP version selection, and latency measurement. Note that this
-  endpoint is not an API guaranteed for third-party apps, so the Cloudflare
-  tab is disabled in the public APK (Releases). It is enabled when building
-  from source. Time-based mode uses more data traffic on faster links.
 - **ping**: Runs the system ping as `ping -I <interface>` per row and shows
   average ms and packet loss.
 
@@ -54,30 +44,31 @@ The Results section shows real-time line graphs of throughput and latency
 
 In the Settings section, each detected interface row has a checkbox for
 parallel execution and its own destination host/port. The destination host
-is shared between iperf3 and ping; the port is used by iperf3 only
-(Cloudflare has a fixed destination and port). During measurement the
+is shared between iperf3 and ping; the port is used by iperf3 only. During measurement the
 screen can be kept on with a WakeLock (toggleable, on by default).
+The UI is available in English and Japanese and can be switched in the
+Settings section (system default / English / Japanese).
 
 ## Report sending
 
 "Send report" in the Settings section shares the measurement log
 (including destination hosts, resolved addresses, interface names/IPs, and
 speed results), settings, and crash records as text. The log is included
-as-is by design. Nothing is sent automatically; sending happens only when
-you press the button and choose a destination in the share sheet.
+as-is by design. Nothing is sent automatically, and nothing is sent to the author.
+Sending happens only when you press the button and choose a destination
+in the share sheet. You can send it to anyone, including to the author
+when asking about a problem.
 
 ## Building
 
 Manual build without Gradle (aapt2 -> javac -> d8 -> zipalign -> apksigner).
 
 ```bash
-bash build-manual.sh   # produces MultiNetMeasure.apk
-bash build-public.sh   # produces the public MultiNetMeasure-public.apk (Cloudflare disabled)
-KEYSTORE=<keystore> KEYSTORE_PASSWORD_FILE=<password-file> bash build-aab.sh  # Play AAB
+KEYSTORE=<keystore> KEYSTORE_PASSWORD_FILE=<password-file> bash build-manual.sh   # produces MultiNetMeasure.apk
 ```
 
-Signing uses `KEYSTORE` / `KEYSTORE_PASSWORD_FILE` / `KEY_ALIAS` environment
-variables when set.
+Signing requires the `KEYSTORE` and `KEYSTORE_PASSWORD_FILE` environment
+variables (`KEY_ALIAS` optional, default `muse`).
 
 ### Obtaining and placing the bundled iperf3 binary
 
@@ -134,9 +125,8 @@ is under the BSD 3-Clause License. See
 ## Changelog
 
 - v2.10: Fixed the bundled iperf3 not being extracted (and thus not found)
-  in the Play build (enabled native library extraction in the AAB
-  BundleConfig).
-- v2.9: Moved to Play internal test distribution. Renamed the package to
+  in the AAB build (enabled native library extraction in the BundleConfig).
+- v2.9: Renamed the package to
   `io.github.khys.multinetmeasure` (treated as a different app from the old
   version; settings do not carry over), targetSdk 36, added report sending.
 - v2.8: Full UI review. Unified measurement cards as

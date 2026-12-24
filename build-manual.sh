@@ -31,9 +31,11 @@ done
 (cd "$OUT/stage" && zip -q -r "../withdex.apk" lib)
 zipalign -p -f 4 "$OUT/withdex.apk" "$OUT/aligned.apk"
 echo "[6/6] sign"
-# 署名鍵は環境変数で差し替え可能（既定は作者の統一署名鍵。v2.4 で旧 debug.keystore から移行）
-KEYSTORE="${KEYSTORE:-$HOME/workspace/signing/muse-unified.keystore}"
-KEYSTORE_PASSWORD_FILE="${KEYSTORE_PASSWORD_FILE:-$HOME/workspace/signing/.keystore-password}"
+# 署名鍵は環境変数で指定する（鍵の置き場所をリポジトリに書かない）
+if [ -z "${KEYSTORE:-}" ] || [ -z "${KEYSTORE_PASSWORD_FILE:-}" ]; then
+  echo "ERROR: set KEYSTORE and KEYSTORE_PASSWORD_FILE" >&2
+  exit 1
+fi
 KEY_ALIAS="${KEY_ALIAS:-muse}"
 export MUSE_KS_PASS="$(cat "$KEYSTORE_PASSWORD_FILE")"
 apksigner sign --ks "$KEYSTORE" --ks-key-alias "$KEY_ALIAS" \

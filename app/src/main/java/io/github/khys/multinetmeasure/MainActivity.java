@@ -1753,6 +1753,7 @@ public class MainActivity extends Activity {
 
     private void selectTab(int idx, boolean save) {
         if (cardIperf == null || tabBtns == null) return;
+        if (!BuildVariant.CLOUDFLARE_ENABLED && idx == 1) idx = 0;
         View[] cards = {cardIperf, cardCf, cardPing};
         for (int i = 0; i < cards.length; i++) {
             if (cards[i] != null) cards[i].setVisibility(i == idx ? View.VISIBLE : View.GONE);
@@ -1888,6 +1889,7 @@ public class MainActivity extends Activity {
             tabBtns[ti] = tb;
             tabBar.addView(tb);
         }
+        if (!BuildVariant.CLOUDFLARE_ENABLED) tabBtns[1].setVisibility(View.GONE);
         contentBox.addView(tabBar);
 
         // ---- iperf3 カード: ボタン → 要約 → 設定 ----
@@ -1983,7 +1985,7 @@ public class MainActivity extends Activity {
         cfIpSpinner.setPadding(dp(8), dp(6), dp(8), dp(6));
         cCf.addView(cfIpSpinner, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         cardCf = cCf;
-        contentBox.addView(cCf);
+        if (BuildVariant.CLOUDFLARE_ENABLED) contentBox.addView(cCf);
 
         // ---- ping カード: ボタン → 要約 → 設定 ----
         LinearLayout cC = card();
@@ -2042,7 +2044,9 @@ public class MainActivity extends Activity {
         cABg.setStroke(dp(1), BORDER);
         cA.setBackground(cABg);
         cA.addView(sectionTitle("インタフェース（共通）"));
-        cA.addView(note("チェックした行が並列実行の単位。宛先ホストは共通、ポートは iperf3 のみ（Cloudflare は固定）。"));
+        cA.addView(note(BuildVariant.CLOUDFLARE_ENABLED
+            ? "チェックした行が並列実行の単位。宛先ホストは共通、ポートは iperf3 のみ（Cloudflare は固定）。"
+            : "チェックした行が並列実行の単位。宛先ホストは共通、ポートは iperf3 のみが使います。"));
         hostInput = input("例: 192.168.1.10 / iperf.example.com", TYPE_URI);
         portInput = input("5201", TYPE_NUM);
         cA.addView(labeledRow("宛先ホストの初期値", hostInput, "既定ポート（iperf3）", portInput));

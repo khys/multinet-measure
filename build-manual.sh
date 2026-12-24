@@ -30,10 +30,13 @@ for abi in arm64-v8a armeabi-v7a x86_64 x86; do
 done
 (cd "$OUT/stage" && zip -q -r "../withdex.apk" lib)
 zipalign -p -f 4 "$OUT/withdex.apk" "$OUT/aligned.apk"
-echo "[6/6] sign (unified key)"
-# 中央の統一署名鍵で署名（v2.4 で旧 debug.keystore から移行。署名が変わるため旧版からの上書きインストールは不可）
-export MUSE_KS_PASS="$(cat "$HOME/workspace/signing/.keystore-password")"
-apksigner sign --ks "$HOME/workspace/signing/muse-unified.keystore" --ks-key-alias muse \
+echo "[6/6] sign"
+# 署名鍵は環境変数で差し替え可能（既定は作者の統一署名鍵。v2.4 で旧 debug.keystore から移行）
+KEYSTORE="${KEYSTORE:-$HOME/workspace/signing/muse-unified.keystore}"
+KEYSTORE_PASSWORD_FILE="${KEYSTORE_PASSWORD_FILE:-$HOME/workspace/signing/.keystore-password}"
+KEY_ALIAS="${KEY_ALIAS:-muse}"
+export MUSE_KS_PASS="$(cat "$KEYSTORE_PASSWORD_FILE")"
+apksigner sign --ks "$KEYSTORE" --ks-key-alias "$KEY_ALIAS" \
   --ks-pass env:MUSE_KS_PASS --key-pass env:MUSE_KS_PASS \
   --out MultiNetMeasure.apk "$OUT/aligned.apk"
 apksigner verify --print-certs MultiNetMeasure.apk | head -3

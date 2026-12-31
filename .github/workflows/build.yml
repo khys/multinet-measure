@@ -8,8 +8,15 @@
 #   MUSE_UNIFIED_KEYSTORE_PASSWORD  そのパスワード
 name: Build
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/') }}
+
 on:
   push:
+    paths-ignore:
+      - \"**/*.md\"
+      - \"docs/**\"
     branches: [main]
     tags: ["v*"]
   pull_request:
@@ -26,6 +33,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       # 署名AABを作るのは手動実行（既定ON）と v* タグのときだけ。
       # 通常の push / pull request では Secrets に触れない。
